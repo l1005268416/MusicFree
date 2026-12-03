@@ -27,6 +27,8 @@ const errorLog = { capture: jest.fn() } as unknown as IErrorLog;
 
 let mockStored: unknown;
 let mockStoreVersion = 0;
+const mockLegacySettings = new Map<string, unknown>();
+const mockLegacyStore = {};
 const mockValueListeners = new Set<(key: string) => void>();
 const mockSetObject = jest.fn(
     (_store: unknown, _key: string, value: unknown) => {
@@ -41,19 +43,30 @@ const mockSetStoreVersion = jest.fn((_store: unknown, version: number) => {
 });
 
 jest.mock('@/infra/storage', () => ({
-    getOrCreateMMKV: jest.fn(() => ({
-        getString: () =>
-            mockStored === undefined ? undefined : JSON.stringify(mockStored),
-        getAllKeys: () => [
-            ...(mockStoreVersion === 0 ? [] : ['$version']),
-            ...(mockStored === undefined ? [] : ['preferences']),
-        ],
-        addOnValueChangedListener: (listener: (key: string) => void) => {
-            mockValueListeners.add(listener);
-            return { remove: () => mockValueListeners.delete(listener) };
-        },
-    })),
-    getObject: () => mockStored,
+    getOrCreateMMKV: jest.fn((id: string) =>
+        id === 'App.config'
+            ? mockLegacyStore
+            : {
+                  getString: () =>
+                      mockStored === undefined
+                          ? undefined
+                          : JSON.stringify(mockStored),
+                  getAllKeys: () => [
+                      ...(mockStoreVersion === 0 ? [] : ['$version']),
+                      ...(mockStored === undefined ? [] : ['preferences']),
+                  ],
+                  addOnValueChangedListener: (
+                      listener: (key: string) => void,
+                  ) => {
+                      mockValueListeners.add(listener);
+                      return {
+                          remove: () => mockValueListeners.delete(listener),
+                      };
+                  },
+              },
+    ),
+    getObject: (store: unknown, key: string) =>
+        store === mockLegacyStore ? mockLegacySettings.get(key) : mockStored,
     getStoreVersion: () => mockStoreVersion,
     setObject: (store: unknown, key: string, value: unknown) =>
         mockSetObject(store, key, value),
@@ -88,6 +101,36 @@ const DEFAULT_SELECTION = {
     dayPackId: BUILTIN_LIGHT_PACK_ID,
     nightPackId: BUILTIN_DARK_PACK_ID,
 };
+
+it('将松间音乐旧版浅色自定义主题迁入独立的主题包', async () => {
+    mockLegacySettings.set('theme.selectedTheme', 'custom');
+    mockLegacySettings.set('theme.dark', false);
+    mockLegacySettings.set('theme.colors', {
+        primary: '#f17d34',
+        pageBackground: '#fafafa',
+        textSecondary: 'rgba(51, 51, 51, 0.7)',
+    });
+    try {
+        const appTheme = new Theme({ errorLog });
+        await appTheme.setup();
+        expect(appTheme.getPreferences()).toMatchObject({
+            selection: { kind: 'fixed', packId: 'legacy.songjian' },
+            packs: [
+                {
+                    id: 'legacy.songjian',
+                    scheme: 'light',
+                    colors: {
+                        primary: '#F17D34FF',
+                        background: '#FAFAFA',
+                        textSecondary: '#333333B3',
+                    },
+                },
+            ],
+        });
+    } finally {
+        mockLegacySettings.clear();
+    }
+});
 
 function resolvedStat(size: number): Awaited<ReturnType<typeof stat>> {
     return { size } as unknown as Awaited<ReturnType<typeof stat>>;

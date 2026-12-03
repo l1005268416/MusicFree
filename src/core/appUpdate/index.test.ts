@@ -50,7 +50,7 @@ jest.mock('@/infra/device', () => ({ appVersion: '1.0.0' }));
 
 const mockedGet = axios.get as jest.MockedFunction<typeof axios.get>;
 
-const HOSTS = ['gitee.com', 'raw.githubusercontent.com', 'cdn.jsdelivr.net'];
+const HOSTS = ['raw.githubusercontent.com', 'cdn.jsdelivr.net'];
 
 /** 按源下标给出各自的响应；给 undefined 表示该源连不上 */
 function respondEach(dataByIndex: readonly unknown[]): void {
@@ -64,9 +64,9 @@ function respondEach(dataByIndex: readonly unknown[]): void {
     }) as unknown as typeof axios.get);
 }
 
-/** 三个源返回同一份清单 */
+/** 所有镜像返回同一份清单 */
 function respondAll(data: unknown): void {
-    respondEach([data, data, data]);
+    respondEach(HOSTS.map(() => data));
 }
 
 const validRelease = {
@@ -236,7 +236,6 @@ describe('AppUpdate.check', () => {
         respondEach([
             { ...validRelease, version: '1.0.0' },
             { ...validRelease, version: '3.0.0' },
-            { ...validRelease, version: '2.0.0' },
         ]);
         await expect(new AppUpdate().check()).resolves.toMatchObject({
             kind: 'available',
@@ -265,7 +264,7 @@ describe('AppUpdate.check', () => {
     });
 
     it('部分源连不上时用取得到的那些', async () => {
-        respondEach([undefined, undefined, validRelease]);
+        respondEach([undefined, validRelease]);
         await expect(new AppUpdate().check()).resolves.toMatchObject({
             kind: 'available',
         });
@@ -279,7 +278,7 @@ describe('AppUpdate.check', () => {
     });
 
     it('清单形状不对时视为该源不可用', async () => {
-        respondEach([{ version: '', download: [] }, undefined, validRelease]);
+        respondEach([{ version: '', download: [] }, validRelease]);
         await expect(new AppUpdate().check()).resolves.toMatchObject({
             kind: 'available',
         });

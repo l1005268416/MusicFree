@@ -9,6 +9,8 @@ import { appWidget } from '@/core/appWidget';
 import { localMusic } from '@/core/localMusic';
 import { player } from '@/core/player';
 import { navigationRef } from '@/infra/navigation';
+import { startPluginOp } from '@/pages/pluginManager/lib/pluginOp';
+import { showConfirmDialog } from '@/widgets/overlays/ConfirmDialog';
 
 import { activateDeepLinkHandling, captureDeepLinks } from './deepLinkHandler';
 
@@ -26,6 +28,13 @@ jest.mock('@/core/localMusic', () => ({
 }));
 jest.mock('@/core/player', () => ({
     player: { play: jest.fn(), getCurrentMusic: jest.fn() },
+}));
+jest.mock('@/core/plugin', () => ({ pluginManager: {} }));
+jest.mock('@/pages/pluginManager/lib/pluginOp', () => ({
+    startPluginOp: jest.fn(() => true),
+}));
+jest.mock('@/widgets/overlays/ConfirmDialog', () => ({
+    showConfirmDialog: jest.fn(),
 }));
 jest.mock('@/i18n', () => ({ t: (key: string) => key }));
 jest.mock('@/infra/navigation', () => ({
@@ -69,6 +78,25 @@ async function flush() {
         await Promise.resolve();
     }
 }
+
+it('松间音乐插件链接须确认后才进入安装队列', async () => {
+    const confirm = jest.mocked(showConfirmDialog);
+    const start = jest.mocked(startPluginOp);
+    const pluginUrl = 'https://example.org/plugin.js';
+    const link = `songjian://install/${encodeURIComponent(pluginUrl)}`;
+    confirm.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+
+    emitUrl(link);
+    await flush();
+    expect(start).not.toHaveBeenCalled();
+
+    emitUrl(link);
+    await flush();
+    expect(confirm).toHaveBeenCalledWith(
+        expect.objectContaining({ message: pluginUrl }),
+    );
+    expect(start).toHaveBeenCalledWith('installing', expect.any(Function));
+});
 
 it('栈顶已是正在播放页时深链换歌：接管播放前先清场，再导航', async () => {
     const item = { platform: '本地', id: 'x', title: 'x' } as MusicItem;
@@ -170,7 +198,7 @@ it('小部件的正在播放页入口：有当前曲时清场并跳页，不走�
     } as MusicItem);
     jest.mocked(appWidget.consumeNowPlayingRequest).mockResolvedValueOnce(true);
 
-    emitUrl('musicfree://app/now-playing');
+    emitUrl('songjian://app/now-playing');
     await flush();
 
     expect(player.play).not.toHaveBeenCalled();
@@ -184,7 +212,7 @@ it('小部件的正在播放页入口：没有当前曲时停在原页', async (
     jest.mocked(player.getCurrentMusic).mockReturnValue(null as never);
     jest.mocked(appWidget.consumeNowPlayingRequest).mockResolvedValueOnce(true);
 
-    emitUrl('musicfree://app/now-playing');
+    emitUrl('songjian://app/now-playing');
     await flush();
 
     expect(closeBlockingOverlays).not.toHaveBeenCalled();
@@ -200,7 +228,7 @@ it('正在播放页入口已被处理过（原生记账已清）：同一次点�
     } as MusicItem);
     jest.mocked(appWidget.consumeNowPlayingRequest).mockResolvedValue(false);
 
-    emitUrl('musicfree://app/now-playing');
+    emitUrl('songjian://app/now-playing');
     await flush();
 
     expect(navigationRef.navigate).not.toHaveBeenCalled();
@@ -225,7 +253,7 @@ it('url 事件被丢掉（React 未就绪）：回到前台时补查原生记账
 it('其它 musicfree:// 地址照旧忽略', async () => {
     jest.mocked(navigationRef.navigate).mockClear();
     jest.mocked(localMusic.resolveMusicFile).mockClear();
-    emitUrl('musicfree://app/unknown');
+    emitUrl('songjian://app/unknown');
     await flush();
     expect(localMusic.resolveMusicFile).not.toHaveBeenCalled();
     expect(navigationRef.navigate).not.toHaveBeenCalled();

@@ -2771,9 +2771,9 @@ describe('WebDAV 备份', () => {
             'starredPlaylists',
         ]);
 
-        expect(webdavStore.ensureDir).toHaveBeenCalledWith('/MusicFree');
+        expect(webdavStore.ensureDir).toHaveBeenCalledWith('/SongjianMusic');
         const [path, text] = webdavStore.writeFile.mock.calls[0]!;
-        expect(path).toBe('/MusicFree/MusicFreeBackup.json');
+        expect(path).toBe('/SongjianMusic/SongjianMusicBackup.json');
         expect(webdavStore.writeFile).toHaveBeenCalledTimes(1);
         expect(
             snapshotStarredPlaylists.mock.invocationCallOrder[0],
@@ -2790,7 +2790,7 @@ describe('WebDAV 备份', () => {
             version: 2,
         });
         expect(mockCreateTextFileWriter).not.toHaveBeenCalled();
-        expect(result.location).toBe('/MusicFree/MusicFreeBackup.json');
+        expect(result.location).toBe('/SongjianMusic/SongjianMusicBackup.json');
         // 字节数与结果里报的同源、只量一次：上传方拿它折算传输超时预算
         const [, , byteCount] = webdavStore.writeFile.mock.calls[0]!;
         expect(byteCount).toBe(result.sizeBytes);
@@ -2847,7 +2847,7 @@ describe('WebDAV 备份', () => {
 
         const [firstPath, firstText] = webdavStore.writeFile.mock.calls[0]!;
         const [secondPath, secondText] = webdavStore.writeFile.mock.calls[1]!;
-        expect(firstPath).toBe('/MusicFree/MusicFreeBackup.json');
+        expect(firstPath).toBe('/SongjianMusic/SongjianMusicBackup.json');
         expect(secondPath).toBe(firstPath);
         expect(JSON.parse(firstText).sections.starredPlaylists[0].id).toBe(
             'first',
@@ -2893,7 +2893,7 @@ describe('WebDAV 备份', () => {
 
         expect(classifyBackupFailure(caught)).toBe(expected);
         expect(webdavStore.writeFile).toHaveBeenCalledWith(
-            '/MusicFree/MusicFreeBackup.json',
+            '/SongjianMusic/SongjianMusicBackup.json',
             expect.any(String),
             expect.any(Number),
         );
@@ -2924,7 +2924,7 @@ describe('WebDAV 备份', () => {
         expect(completed).toBe(false);
         completePut();
         await expect(pending).resolves.toMatchObject({
-            location: '/MusicFree/MusicFreeBackup.json',
+            location: '/SongjianMusic/SongjianMusicBackup.json',
         });
         expect(completed).toBe(true);
     });
@@ -2938,6 +2938,27 @@ describe('WebDAV 备份', () => {
         // 信封是纯 ASCII 骨架，字节数应与字符数一致
         expect(result.sizeBytes).toBe((text as string).length);
         expect(webdavStore.getFileSize).not.toHaveBeenCalled();
+    });
+
+    it('松间音乐备份不存在时兼容读取上游 WebDAV 路径', async () => {
+        configureWebdav();
+        webdavStore.getFileSize
+            .mockRejectedValueOnce(
+                Object.assign(new Error('Missing'), { status: 404 }),
+            )
+            .mockResolvedValueOnce(2);
+        webdavStore.readFile.mockResolvedValueOnce('{}');
+
+        await makeBackup().parseBackupFromWebdav();
+
+        expect(webdavStore.getFileSize.mock.calls).toEqual([
+            ['/SongjianMusic/SongjianMusicBackup.json'],
+            ['/MusicFree/MusicFreeBackup.json'],
+        ]);
+        expect(webdavStore.readFile).toHaveBeenCalledWith(
+            '/MusicFree/MusicFreeBackup.json',
+            2,
+        );
     });
 
     it('导入前先查远端大小，超限拒收且不下载', async () => {
@@ -2965,7 +2986,7 @@ describe('WebDAV 备份', () => {
         ).resolves.toMatchObject({ ok: true });
         // 字节数一并交给读取方：它拿这个折算传输超时预算，不必自己再 stat 一次
         expect(webdavStore.readFile).toHaveBeenCalledWith(
-            '/MusicFree/MusicFreeBackup.json',
+            '/SongjianMusic/SongjianMusicBackup.json',
             2048,
         );
     });
@@ -2989,7 +3010,7 @@ describe('WebDAV 备份', () => {
             await makeBackup().parseBackupFromWebdav();
 
             expect(webdavStore.readFile).toHaveBeenCalledWith(
-                '/MusicFree/MusicFreeBackup.json',
+                '/SongjianMusic/SongjianMusicBackup.json',
                 64 * 1024 * 1024,
             );
         },

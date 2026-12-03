@@ -7,11 +7,14 @@ function alpha(hex: string, a: number): string {
     return colord(hex).alpha(a).toRgbString();
 }
 
+const songjianLightPrimary = '#F17D34';
+const songjianDarkPrimary = '#3FA3B5';
+
 /**
  * 沉浸式正在播放页令牌：恒定深色处理，不随浅深主题翻转
  * 封面永远是深色模糊底，故文字恒浅、遮罩恒近黑
  * **强调色是例外**：它是「这个 app 的强调色」，用户改了主色就该跟着走
- * （见 resolveThemeColors 的派生；没覆盖主色时仍是内建这两档暖橙）
+ * （见 resolveThemeColors 的派生；默认浅色用暖橙、深色用松间青）
  */
 const coverImmersive = {
     coverText: palette.neutral0,
@@ -159,9 +162,9 @@ export const lightColors: Colors = {
     text: palette.neutral750,
     textSecondary: palette.neutral600,
     textDisabled: palette.neutral400,
-    primary: palette.brandOrange500,
-    onPrimary: palette.neutral0,
-    primarySoft: alpha(palette.brandOrange500, 0.12),
+    primary: songjianLightPrimary,
+    onPrimary: palette.neutral1000,
+    primarySoft: alpha(songjianLightPrimary, 0.12),
     onPrimarySoft: palette.brandOrange600,
     danger: palette.red,
     onDanger: palette.neutral0,
@@ -181,17 +184,17 @@ export const lightColors: Colors = {
 };
 
 export const darkColors: Colors = {
-    background: palette.neutral950,
+    background: '#202020',
     surface: palette.neutral850,
     surfaceVariant: palette.neutral800,
     overlaySurface: palette.neutral850,
     text: palette.neutral50,
     textSecondary: palette.neutral400,
     textDisabled: palette.neutral600,
-    primary: palette.brandOrange400,
+    primary: songjianDarkPrimary,
     onPrimary: palette.neutral900,
-    primarySoft: alpha(palette.brandOrange400, 0.16),
-    onPrimarySoft: palette.brandOrange400,
+    primarySoft: alpha(songjianDarkPrimary, 0.16),
+    onPrimarySoft: songjianDarkPrimary,
     danger: palette.redBright,
     onDanger: palette.neutral0,
     success: palette.greenBright,
@@ -207,4 +210,6 @@ export const darkColors: Colors = {
     ripple: alpha(palette.neutral0, 0.1),
     knob: palette.neutral0,
     ...coverImmersive,
+    coverAccent: songjianDarkPrimary,
+    coverAccentStrong: '#2694A2',
 };

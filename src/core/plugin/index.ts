@@ -49,7 +49,7 @@ const CLEANUP_DELAY_MS = 3000;
 const FETCH_CONCURRENCY = 6;
 
 /** 单次插件源码或订阅清单请求的超时时间（ms），避免单个请求阻塞整批任务并长期保持 busy 状态 */
-const FETCH_TIMEOUT_MS = 15000;
+const FETCH_TIMEOUT_MS = 20000;
 
 /** 自动更新的最小间隔：每天最多一轮 */
 const AUTO_UPDATE_INTERVAL_MS = 24 * 60 * 60 * 1000;

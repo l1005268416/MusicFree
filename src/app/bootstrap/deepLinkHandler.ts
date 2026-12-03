@@ -4,13 +4,19 @@ import { closeBlockingOverlays, showToast } from '@/components/overlay';
 import { appWidget } from '@/core/appWidget';
 import { localMusic } from '@/core/localMusic';
 import { player } from '@/core/player';
+import { pluginManager } from '@/core/plugin';
 import { t } from '@/i18n';
 import { navigationRef } from '@/infra/navigation';
+import { summarizeInstall } from '@/pages/pluginManager/lib/installSummary';
+import { startPluginOp } from '@/pages/pluginManager/lib/pluginOp';
 import { isSameMediaRef } from '@/utils/media';
+import { normalizeHttpUrl } from '@/utils/url';
+import { showConfirmDialog } from '@/widgets/overlays/ConfirmDialog';
 
 const FILE_URL = /^(?:content|file):\/\//i;
 /** 桌面小部件点封面 / 标题时打开的应用内入口（原生 WidgetIntents 发出） */
-const NOW_PLAYING_URL = 'musicfree://app/now-playing';
+const NOW_PLAYING_URL = 'songjian://app/now-playing';
+const PLUGIN_INSTALL_URL = 'songjian://install/';
 
 let listening = false;
 let enabled = false;
@@ -55,7 +61,11 @@ export function activateDeepLinkHandling(): void {
 }
 
 function enqueue(url: string): void {
-    if (!FILE_URL.test(url) && url !== NOW_PLAYING_URL) {
+    if (
+        !FILE_URL.test(url) &&
+        url !== NOW_PLAYING_URL &&
+        !url.startsWith(PLUGIN_INSTALL_URL)
+    ) {
         return;
     }
     if (!enabled) {
@@ -73,7 +83,47 @@ function schedule(url: string): void {
             .catch(() => undefined);
         return;
     }
+    if (url.startsWith(PLUGIN_INSTALL_URL) || /\.js(?:[?#]|$)/i.test(url)) {
+        confirmPluginInstall(url).catch(() =>
+            showToast(t('feedback.unknownError'), { type: 'error' }),
+        );
+        return;
+    }
     handling = handling.then(() => openAudio(url)).catch(showOpenFailed);
+}
+
+async function confirmPluginInstall(url: string): Promise<void> {
+    const fromNetwork = url.startsWith(PLUGIN_INSTALL_URL);
+    const sources = fromNetwork
+        ? url
+              .slice(PLUGIN_INSTALL_URL.length)
+              .split(',')
+              .map(part => normalizeHttpUrl(decodeURIComponent(part)))
+        : [url];
+    if (!sources.every(source => source !== undefined)) {
+        showToast(t('pluginManager.add.invalidUrl'), { type: 'error' });
+        return;
+    }
+    const confirmed = await showConfirmDialog({
+        title: t('pluginManager.add.title'),
+        message: sources.join('\n'),
+    });
+    if (!confirmed) {
+        return;
+    }
+    const started = startPluginOp('installing', async () => {
+        const results = await Promise.all(
+            sources.map(source =>
+                fromNetwork
+                    ? pluginManager.installFromUrl(source)
+                    : pluginManager.installFromFile(source),
+            ),
+        );
+        return summarizeInstall(results.flat());
+    });
+    if (!started) {
+        showToast(t('pluginManager.opInProgress'), { type: 'info' });
+    }
 }
 
 /** url 事件、初始 URL 与回到前台的补查可能指向同一次点击：原生记账保证只跳一次 */

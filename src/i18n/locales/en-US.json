@@ -1632,7 +1632,7 @@
     "webdavConnectionPanel": {
         "passwordHint": "Use an app password if your provider requires one, not your website login password.",
         "title": "WebDAV connection",
-        "pathNote": "Backups are stored at /MusicFree/MusicFreeBackup.json",
+        "pathNote": "Backups are stored at /SongjianMusic/SongjianMusicBackup.json",
         "serverUrl": "Server address",
         "serverUrlPlaceholder": "https://example.com/dav",
         "username": "Username",

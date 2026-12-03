@@ -110,7 +110,7 @@
     "type": "modules",
     "jsSrcsDir": "src/native/specs",
     "android": {
-      "javaPackageName": "fun.upup.musicfree.specs"
+      "javaPackageName": "com.fengye.songjian.specs"
     },
     "ios": {
       "modulesProvider": {

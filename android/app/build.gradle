@@ -87,7 +87,7 @@ static def getVersion() {
 }
 
 def appVersion = getVersion()
-def appVersionCode = 400011
+def appVersionCode = 400012
 
 android {
     ndkVersion rootProject.ext.ndkVersion
@@ -101,9 +101,9 @@ android {
         }
     }
 
-    namespace "fun.upup.musicfree"
+    namespace "com.fengye.songjian"
     defaultConfig {
-        applicationId "fun.upup.musicfree"
+        applicationId "com.fengye.songjian"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode appVersionCode

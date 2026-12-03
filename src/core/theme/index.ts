@@ -1,3 +1,4 @@
+import { Dimensions, processColor } from 'react-native';
 import { v4 as uuidv4 } from 'uuid';
 
 import {
@@ -7,6 +8,7 @@ import {
     setObject,
     setStoreVersion,
 } from '@/infra/storage';
+import { localPathToUri } from '@/utils/media';
 
 import {
     cleanupBackgroundImages,
@@ -66,6 +68,7 @@ const DISCARDED_STORAGE_VERSION = 1;
 
 const BUILTIN_LIGHT_PACK_ID = 'builtin.light';
 const BUILTIN_DARK_PACK_ID = 'builtin.dark';
+const LEGACY_PACK_ID = 'legacy.songjian';
 
 const THEME_BACKGROUND_BLUR_MIN = 0;
 const THEME_BACKGROUND_BLUR_MAX = 60;
@@ -202,10 +205,117 @@ class Theme implements ITheme {
     }
 
     setup(): Promise<void> {
-        this.#setupPromise ??= enqueueBackgroundOperation(() =>
-            this.#reconcileBackgrounds(),
+        this.#setupPromise ??= this.#restoreLegacyTheme().then(() =>
+            enqueueBackgroundOperation(() => this.#reconcileBackgrounds()),
         );
         return this.#setupPromise;
+    }
+
+    async #restoreLegacyTheme(): Promise<void> {
+        try {
+            if (
+                getStoreVersion(themeStore) !== STORAGE_VERSION ||
+                getObject(themeStore, PREFERENCES_KEY) !== undefined
+            ) {
+                return;
+            }
+            const legacy = getOrCreateMMKV('App.config');
+            const selected = getObject<string>(legacy, 'theme.selectedTheme');
+            const followsSystem =
+                getObject(legacy, 'theme.followSystem') === true;
+            const path = getObject<string>(legacy, 'theme.background');
+            const isCustom = selected === 'custom';
+            if (!selected && !followsSystem && !path) {
+                return;
+            }
+
+            const dark =
+                selected !== 'p-light' &&
+                (!isCustom || getObject(legacy, 'theme.dark') !== false);
+            const builtin = dark ? BUILTIN_DARK_PACK_ID : BUILTIN_LIGHT_PACK_ID;
+            const colors = isCustom
+                ? legacyThemeColors(
+                      getObject(legacy, 'theme.colors') ??
+                          getObject(legacy, 'theme.customColors'),
+                  )
+                : {};
+            const usePack = isCustom || Boolean(path);
+            const packId = usePack ? LEGACY_PACK_ID : builtin;
+            const selection: ThemeSelection = followsSystem
+                ? {
+                      kind: 'system',
+                      dayPackId: dark ? BUILTIN_LIGHT_PACK_ID : packId,
+                      nightPackId: dark ? packId : BUILTIN_DARK_PACK_ID,
+                  }
+                : { kind: 'fixed', packId };
+            this.#commit({
+                selection,
+                packs: usePack
+                    ? [
+                          {
+                              id: LEGACY_PACK_ID,
+                              name: '松间音乐旧版主题',
+                              scheme: dark ? 'dark' : 'light',
+                              colors,
+                              background: null,
+                              autoContrast: false,
+                          },
+                      ]
+                    : [],
+            });
+            if (!path) {
+                return;
+            }
+            const source = path.replace(/#.*$/, '');
+            const uri = source.startsWith('/')
+                ? localPathToUri(source)
+                : source;
+            // 旧版文件通常位于本地主题目录。升级时只使用已保存的本地图。
+            if (!uri.startsWith('file://')) {
+                return;
+            }
+            const { width, height, scale } = Dimensions.get('screen');
+            const blurRadius = normalizeStoredNumber(
+                getObject(legacy, 'theme.backgroundBlur'),
+                0,
+                32,
+                20,
+                true,
+            );
+            const visibility = normalizeStoredNumber(
+                getObject(legacy, 'theme.backgroundOpacity'),
+                0,
+                1,
+                0.6,
+                false,
+            );
+            const { bakeCoverBitmap } = await import('@/infra/bakeCoverBitmap');
+            const crop = { focusX: 0.5, focusY: 0.5, scale: 1, blurRadius };
+            const baked = await bakeCoverBitmap({
+                ...crop,
+                sourceUri: uri,
+                targetWidth: width * scale,
+                targetHeight: height * scale,
+            });
+            const pack = this.getPreferences().packs.find(
+                item => item.id === packId,
+            );
+            if (pack && !pack.background) {
+                await this.setPackBackground(packId, {
+                    ...crop,
+                    source: { kind: 'pick', uri },
+                    imageBase64: baked.base64,
+                    averageColor: baked.averageColor,
+                });
+                this.setPackBackgroundLayers(
+                    packId,
+                    visibility,
+                    THEME_BACKGROUND_SURFACE_OPACITY_DEFAULT,
+                );
+            }
+        } catch (error) {
+            this.#errorLog.capture({ source: 'localData', error });
+        }
     }
 
     subscribe(listener: () => void): () => void {
@@ -842,6 +952,32 @@ function normalizeStoredColors(value: unknown): ThemeColorOverrides {
         }
     }
     return colors as ThemeColorOverrides;
+}
+
+function legacyThemeColors(value: unknown): ThemeColorOverrides {
+    if (!isRecord(value)) {
+        return {};
+    }
+    const legacyRoles: Partial<Record<ThemeColorRole, string>> = {
+        background: 'pageBackground',
+        surface: 'card',
+        surfaceVariant: 'backdrop',
+        border: 'divider',
+    };
+    const colors: Record<string, string> = {};
+    for (const role of THEME_COLOR_ROLES) {
+        const color = value[legacyRoles[role] ?? role];
+        if (typeof color !== 'string') {
+            continue;
+        }
+        const argb = processColor(color);
+        if (typeof argb === 'number') {
+            const unsigned = argb < 0 ? argb + 0x1_0000_0000 : argb;
+            const hex = unsigned.toString(16).padStart(8, '0');
+            colors[role] = '#' + hex.slice(2) + hex.slice(0, 2);
+        }
+    }
+    return normalizeStoredColors(colors);
 }
 
 function normalizeStoredBackground(value: unknown): ThemeBackground | null {

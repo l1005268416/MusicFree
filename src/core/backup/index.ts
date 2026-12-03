@@ -56,9 +56,10 @@ const MAX_INTEROP_FILE_BYTES = 64 * 1024 * 1024;
 const MAX_INTEROP_MUSIC_ITEMS = 100_000;
 const URL_DOWNLOAD_TIMEOUT_MS = 20_000 + MAX_INTEROP_FILE_BYTES / 16;
 
-/** WebDAV 远端固定位置：协议为保跨端互通而约定，不可按设备改 */
-const WEBDAV_DIR = '/MusicFree';
-const WEBDAV_BACKUP_PATH = `${WEBDAV_DIR}/MusicFreeBackup.json`;
+/** 沿用已安装松间音乐的备份路径，避免覆盖同一账号下的 MusicFree 备份。 */
+const WEBDAV_DIR = '/SongjianMusic';
+const WEBDAV_BACKUP_PATH = `${WEBDAV_DIR}/SongjianMusicBackup.json`;
+const MUSICFREE_WEBDAV_BACKUP_PATH = '/MusicFree/MusicFreeBackup.json';
 
 /** 待上传的备份超出本端可读上限；上传前就拒绝，远端上一份保持不动 */
 class BackupTooLargeError extends Error {
@@ -404,7 +405,17 @@ export class Backup implements IBackup {
         options?: AbortOptions,
     ): Promise<ParseBackupSourceResult> {
         const store = createWebdavStore(this.#webdavCredentials(), options);
-        const sizeBytes = await store.getFileSize(WEBDAV_BACKUP_PATH);
+        let backupPath = WEBDAV_BACKUP_PATH;
+        let sizeBytes: number;
+        try {
+            sizeBytes = await store.getFileSize(backupPath);
+        } catch (error) {
+            if (classifyBackupFailure(error) !== 'notFound') {
+                throw error;
+            }
+            backupPath = MUSICFREE_WEBDAV_BACKUP_PATH;
+            sizeBytes = await store.getFileSize(backupPath);
+        }
         if (sizeBytes > MAX_INTEROP_FILE_BYTES) {
             return { ok: false, reason: 'tooLarge', sizeBytes };
         }
@@ -416,7 +427,7 @@ export class Backup implements IBackup {
          */
         const sizeKnown = Number.isFinite(sizeBytes) && sizeBytes > 0;
         const text = await store.readFile(
-            WEBDAV_BACKUP_PATH,
+            backupPath,
             sizeKnown ? sizeBytes : MAX_INTEROP_FILE_BYTES,
         );
         const actualBytes = utf8ByteLength(text);
